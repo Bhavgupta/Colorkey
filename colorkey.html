@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colorkey</title>
+<style>
+:root{color-scheme:light;--ink:#2b1a12;--soft:#2b1a1299;--tint:#FBEFE3}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:13px/1.4 Helvetica,"Helvetica Neue",Arial,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr)}
+[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;padding:22px 32px 0}
+h1{font-size:13px;font-weight:700;margin:0 12px 0 0}
+button,select,.file{font:inherit;color:var(--soft);background:none;border:0;border-radius:0;height:36px;padding:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+button:hover:not(:disabled),.file:hover,select:hover,[aria-pressed=true],#mic{color:var(--ink)}
+[aria-pressed=true],#mic{font-weight:700}
+#mic.on{color:#AB511D}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible,.file:focus-within:has(:focus-visible){outline:2px solid var(--ink);outline-offset:3px}
+.push{margin-left:auto}
+.set{display:flex;align-items:center;gap:22px}
+.row{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px}
+.file{position:relative;color:var(--ink);font-weight:700}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+#name{max-width:28ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#title{font:inherit;color:var(--ink);background:none;border:0;padding:0;height:36px;width:min(34ch,70vw)}
+#title::placeholder{color:var(--soft)}
+#clock{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--soft)}
+#status,#lyricNote{color:var(--soft);flex:1 1 180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:18px}
+#key{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px 22px;padding:12px 0 4px;max-height:44vh;overflow-y:auto}
+#key div{display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:16px}
+#key .sw{display:flex;flex:none;width:48px;height:32px}#key .sw i{flex:1}
+#key b{display:block}#key span span{color:var(--soft)}
+#key p{grid-column:1/-1;margin:0;font-size:12px;line-height:16px;color:var(--soft)}
+[aria-expanded=true]{color:var(--ink);font-weight:700}
+main{display:grid;grid-template-columns:minmax(0,27%) minmax(0,1fr);gap:0 32px;padding:32px;overflow-y:auto;position:relative;align-content:start;scrollbar-width:none;outline-offset:-3px}
+main::-webkit-scrollbar{display:none}
+#text{position:relative;font-size:11px;line-height:15px;text-align:left}
+#text p{position:absolute;left:0;right:0;margin:0;overflow-wrap:break-word}
+#text .new{color:var(--soft)}
+#text.pick span{color:#2b1a1266}#text.pick .hot{color:#AB511D}
+#roll{position:relative}
+canvas{position:sticky;top:0;display:block;width:100%}
+body.drop{background:var(--tint)}
+@media(max-width:640px){
+ header{padding:12px 18px 0}h1{width:100%}.push{margin-left:0}button,select,.file{height:40px}
+ main{grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:0 14px;padding:18px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Colorkey</h1>
+  <div class="set" role="group" aria-label="Input mode">
+    <button id="mMusic" aria-pressed="true">Music</button>
+    <button id="mVoice" aria-pressed="false">Speech and live sounds</button>
+  </div>
+  <div class="set push">
+    <button id="keyBtn" aria-expanded="false" aria-controls="key">Colour guide</button>
+    <button id="clear" disabled>Clear canvas</button>
+    <button id="save" disabled>Save image</button>
+  </div>
+  <div class="row">
+    <div class="set" id="fileSet">
+      <label class="file">Upload audio<input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm" aria-label="Upload audio file"></label>
+      <span id="fileCtl" class="set" hidden><span id="name"></span><button id="play">Play</button><button id="stop">Stop</button><span id="clock"></span></span>
+    </div>
+    <button id="mic">Start listening</button>
+    <select id="lang" aria-label="Language of the words">
+    <option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option>
+    <option value="hi-IN">Hindi</option><option value="bn-IN">Bengali</option><option value="gu-IN">Gujarati</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option><option value="mr-IN">Marathi</option><option value="ta-IN">Tamil</option><option value="te-IN">Telugu</option>
+    <option value="es-ES">Spanish</option><option value="fr-FR">French</option><option value="de-DE">German</option><option value="ja-JP">Japanese</option>
+  </select>
+    <span id="status" role="status"></span>
+  </div>
+  <div class="row" id="lyricRow" hidden>
+    <input id="title" type="text" spellcheck="false" autocomplete="off" aria-label="Song and artist, used to find the lyrics" placeholder="Song and artist">
+    <button id="look">Find lyrics</button>
+    <span id="lyricNote" role="status"></span>
+    <button id="next" hidden>Not this song, try next</button>
+    <button id="hear" hidden></button>
+    <span id="nudge" class="set" hidden><button id="early">Lyrics earlier</button><button id="late">Lyrics later</button></span>
+  </div>
+  <section id="key" aria-label="Colour guide" hidden></section>
+</header>
+<main id="scroll" tabindex="0" aria-label="Words and their chromatic composition">
+  <div id="text"></div>
+  <div id="roll"><canvas id="cv"></canvas></div>
+</main>
+<audio id="audio" preload="auto"></audio>
+
+<script>
+/* ---------- CHROMATIC ENGINE ----------
+   One engine for every source. It is fed raw samples and turns them into a list of blocks:
+   {t,d,gap,pos,w,s,sh,k,j}
+   t start, d duration, gap silence before it (seconds) · pos pitch position 0 low..1 high
+   w weight 0 quiet..1 loud · s,sh second colour position and its share
+   k voice | tone | beat | strike · j true when it continues the block before it            */
+class ChromaticEngine {
+  constructor(sampleRate, profile, blocks, onChange) {
+    this.sr = sampleRate; this.profile = profile;          // 'file' | 'music' | 'voice'
+    this.blocks = blocks; this.onChange = onChange;
+    this.N = 2048; this.hop = 512; this.dt = this.hop / sampleRate;
+    this.ring = new Float32Array(this.N); this.fill = 0;
+    this.win = Float32Array.from({ length: this.N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / this.N));
+    this.re = new Float32Array(this.N); this.im = new Float32Array(this.N);
+    // 24 logarithmic bands, 60 Hz to 12 kHz
+    const B = this.B = 24, hz = sampleRate / this.N;
+    this.edge = Array.from({ length: B + 1 }, (_, b) => Math.max(b + 2, Math.round(60 * (200 ** (b / B)) / hz)));
+    this.fc = Array.from({ length: B }, (_, b) => hz * (this.edge[b] + this.edge[b + 1]) / 2);
+    const z = () => new Float32Array(B);
+    this.E = z(); this.sm = z(); this.floor = z(); this.fg = z(); this.db1 = z(); this.db2 = z(); this.db3 = z();
+    // the noise floor is the quietest each band has been inside a sliding window
+    this.floorWin = Math.round((profile === 'voice' ? 2 : 6) / 8 / this.dt);
+    this.mins = []; this.curMin = z().fill(1);
+    this.frame = 0; this.flux = []; this.lastFlux = 0; this.lastOnset = -1;
+    this.top = -45; this.topVoice = -44; this.room = -90; this.near = false; this.nearAt = -9; this.nearRun = 0; this.heard = []; this.voiceSecs = 0; this.f0 = null; this.ev = null; this.off = 0; this.on = false;
+    this.take = 0; this.lastEnd = null; this.lastVoice = -9; this.stat = {};
+    this.levels = []; this.dip = 0; this.peakSince = -99;
+  }
+
+  push(x) {
+    for (let i = 0; i < x.length;) {
+      const n = Math.min(this.hop - this.fill, x.length - i);
+      this.ring.copyWithin(0, n); this.ring.set(x.subarray(i, i + n), this.N - n);
+      this.fill += n; i += n;
+      if (this.fill === this.hop) { this.fill = 0; this.step(); }
+    }
+  }
+
+  fft() {
+    const { N, re, im, win, ring } = this;
+    for (let i = 0; i < N; i++) { re[i] = ring[i] * win[i]; im[i] = 0; }
+    for (let i = 1, j = 0; i < N; i++) {
+      let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b;
+      if (i < j) { const t = re[i]; re[i] = re[j]; re[j] = t; }
+    }
+    for (let len = 2; len <= N; len <<= 1) {
+      const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a), h = len >> 1;
+      for (let i = 0; i < N; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = i; k < i + h; k++) {
+          const xr = re[k + h] * cr - im[k + h] * ci, xi = re[k + h] * ci + im[k + h] * cr;
+          re[k + h] = re[k] - xr; im[k + h] = im[k] - xi; re[k] += xr; im[k] += xi;
+          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+  }
+
+  // Pitch by normalised autocorrelation, 70 to 900 Hz. Clarity near 1 means a voice or a note, near 0 noise.
+  pitch() {
+    const q = Math.max(1, Math.round(this.sr / 12000)), sr = this.sr / q, n = Math.floor(this.N / q), x = this.px || (this.px = new Float32Array(n));
+    let mean = 0;
+    for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < q; k++) s += this.ring[i * q + k]; x[i] = s / q; mean += x[i]; }
+    mean /= n; for (let i = 0; i < n; i++) x[i] -= mean;
+    const lo = Math.floor(sr / 900), hi = Math.min(n - 160, Math.ceil(sr / 70)), W = n - hi, r = this.pr || (this.pr = new Float32Array(hi + 2));
+    let e0 = 0; for (let i = 0; i < W; i++) e0 += x[i] * x[i];
+    let el = 0; for (let i = lo; i < lo + W; i++) el += x[i] * x[i];
+    let best = 0;
+    for (let L = lo; L <= hi; L++) {
+      let s = 0; for (let i = 0; i < W; i++) s += x[i] * x[i + L];
+      r[L] = s / (Math.sqrt(e0 * el) + 1e-9); if (r[L] > best) best = r[L];
+      el += x[L + W] * x[L + W] - x[L] * x[L]; if (L + W + 1 >= n) { r.fill(0, L + 1); break; }
+    }
+    for (let L = lo + 1; L < hi; L++) if (r[L] > best * .9 && r[L] >= r[L - 1] && r[L] >= r[L + 1]) return [sr / L, r[L]];
+    return [0, 0];
+  }
+
+  // Place a value against what this source has been doing lately, so a low voice and a high one both use the whole palette.
+  place(name, v, minSd) {
+    const s = this.stat[name] || (this.stat[name] = { m: v, v: minSd * minSd * 1.5, n: 0 });
+    s.n++; const a = Math.max(1 / s.n, .0025);
+    s.m += a * (v - s.m); s.v += Math.max(.0025, Math.min(.02, a)) * ((v - s.m) ** 2 - s.v);
+    return Math.max(0, Math.min(1, .49 + .31 * (v - s.m) / Math.max(minSd, Math.sqrt(s.v))));
+  }
+
+  step() {
+    const { B, E, sm, floor, fg, edge, dt, profile } = this, live = profile !== 'file', voiceMode = profile === 'voice';
+    const t = this.frame++ * dt;
+    this.fft();
+    let tot = 0, fl = 0, sum = 0;
+    for (let b = 0; b < B; b++) {
+      let p = 0; const a = edge[b], z = Math.max(a + 1, edge[b + 1]);
+      for (let k = a; k < z; k++) p += this.re[k] ** 2 + this.im[k] ** 2;
+      p = p / (this.N * this.N / 8) + 1e-12;
+      if (voiceMode && this.fc[b] < 85) p *= .05;           // desk rumble
+      E[b] = p; sm[b] = this.frame < 6 ? p : sm[b] * .8 + p * .2;
+      if (t > .1 && sm[b] < this.curMin[b]) this.curMin[b] = sm[b];   // once the first window is full
+    }
+    if (live) {
+      if (this.frame % this.floorWin === 0) { if (t > .2) this.mins.push(this.curMin.slice()); if (this.mins.length > 8) this.mins.shift(); this.curMin.set(sm); }
+      for (let b = 0; b < B; b++) {
+        let m = this.curMin[b]; for (const q of this.mins) if (q[b] < m) m = q[b];
+        floor[b] = m * 1.7;
+      }
+    }
+    for (let b = 0; b < B; b++) { fg[b] = Math.max(0, E[b] - (live ? 2.2 * floor[b] : 0)); tot += E[b]; fl += floor[b]; sum += fg[b]; }
+    const L = 10 * Math.log10(sum + 1e-11), snr = live ? 10 * Math.log10(tot / (fl + 1e-12)) : 60;
+    if (live && t < .4) { for (let b = 0; b < B; b++) this.db3[b] = this.db2[b] = this.db1[b] = 10 * Math.log10(Math.max(E[b], floor[b] * 3)); return; }  // hear the room first
+
+    // spectral change: how much, and across how many bands at once
+    let flux = 0, broad = 0, bass = 0;
+    for (let b = 0; b < B; b++) {
+      const d = 10 * Math.log10(Math.max(E[b], floor[b] * 3, this.level0 || 1e-8)), up = Math.max(0, d - Math.min(this.db2[b], this.db3[b]));
+      flux += up / B; if (up > 7) broad += 1 / B; if (this.fc[b] < 180) bass = Math.max(bass, up);
+      this.db3[b] = this.db2[b]; this.db2[b] = this.db1[b]; this.db1[b] = d;
+    }
+    const F = this.flux, mu = F.reduce((a, c) => a + c, 0) / (F.length || 1), sd = Math.sqrt(F.reduce((a, c) => a + (c - mu) ** 2, 0) / (F.length || 1));
+    F.push(flux); if (F.length > 45) F.shift();
+    const onset = flux > mu + 1.7 * sd + (voiceMode ? 2.4 : 1.1) && flux >= this.lastFlux * .9 && t - this.lastOnset > .085;
+    this.lastFlux = flux;
+
+    this.top = Math.max(this.top - 1.5 * dt, L); this.level0 = 10 ** ((this.top - 48) / 10);
+    this.topVoice = Math.max(-46, this.topVoice - .25 * dt);
+    const hot = L > -66 && (voiceMode ? snr > 6 : L > this.top - 34 && snr > 5);
+    this.on = hot || (this.on && L > -70 && snr > 3.5 && L > this.top - 42);
+    const [f0, clear] = L > -70 && this.on ? this.pitch() : [0, 0];
+    // Prominence. `room` is how loud everything that is not the main voice usually gets: chatter, TV, traffic.
+    // A voice counts only when it stands clear of the room and close to the level of the main voice so far.
+    const held = this.ev && this.ev.voiced > 2, bar = Math.max(this.topVoice - (held ? 18 : 11), this.room + (held ? 4 : 9));
+    // the main voice also has its own pitch range; a voice well outside it has to be just as loud to count
+    const st = f0 ? 12 * Math.log2(f0) : 0, alien = this.f0 != null && this.voiceSecs > 2 && Math.abs(st - this.f0) > 10 && L < this.topVoice - 5;
+    const voiced = clear > .62 && this.on && (!voiceMode || (L > bar && !alien));
+    if (voiceMode) {
+      this.nearRun = voiced ? this.nearRun + 1 : 0;
+      if (this.nearRun > 2) { this.nearAt = t; this.voiceSecs += dt; this.f0 = this.f0 == null ? st : this.f0 + .01 * (st - this.f0); this.heard.push(performance.now()); if (this.heard.length > 6000) this.heard.splice(0, 3000); }
+      this.near = t - this.nearAt < .9;
+      if (!this.near) this.room += (Math.max(L, -90) - this.room) * (L > this.room ? .02 : .004);
+    }
+    // many bands leaping together: a clap, a key, a strike. It too must stand out, above the room and beside the voice.
+    const sharp = broad >= .4 && flux > 4 && snr > 11 && (!voiceMode || L > Math.max(this.room + 14, this.topVoice - (this.near ? 2 : 10)));
+
+    // a syllable boundary is a dip in level followed by a rise
+    let syll = false;
+    if (this.ev) {
+      if (L > this.peakSince) this.peakSince = L;
+      if (L < this.dip) this.dip = L; else if (L - this.dip > 5 && this.ev.peak - this.dip > 6 && t - this.ev.t > .07) syll = true;
+      if (L >= this.ev.peak - 3) this.dip = L;
+    }
+
+    if (this.on) {
+      this.off = 0;
+      if (this.ev && t - this.ev.t > .07 && ((onset && (sharp || !voiceMode)) || syll)) { const o = this.ev; this.close(t); if (!o.live && !o.dead) this.carry = o.pre; }
+      if (!this.ev) {
+        this.ev = { t, n: 0, voiced: 0, peak: -99, sharp: false, live: null, bass: 0, pitches: 0 };
+        this.dip = 99; this.peakSince = -99;
+        if (this.carry) { this.ev.pre = this.carry; this.carry = null; }       // an opening s or t that the vowel cut off
+      }
+      const e = this.ev; e.n++; e.peak = Math.max(e.peak, L); e.bass = Math.max(e.bass, bass);
+      if (onset) this.lastOnset = t;
+      if (sharp && t - e.t < .05) e.sharp = true;
+      if (voiced) { e.voiced++; this.lastVoice = t; if (e.voiced > 2) {
+        // the first seconds may be chatter picked up before the real speaker starts: when a much stronger voice arrives, drop it
+        if (voiceMode && this.voiceSecs < 2.5 && L > this.topVoice + 9) {
+          for (let i = this.blocks.length - 1; i >= 0 && this.blocks[i].take === this.take; i--) if (this.blocks[i] !== e.live && this.blocks[i].p < L - 12) this.blocks.splice(i, 1);
+          this.f0 = st; this.voiceSecs = 0;
+        }
+        this.topVoice = Math.max(this.topVoice, L);
+      } }
+      this.grow(e, t, L, f0, clear, voiced);
+    } else if (this.ev && ++this.off > 4) this.close(t - this.off * dt);
+  }
+
+  // Which kind of speech sound is this moment? Read from where its energy sits, not from the text.
+  sound(clear) {
+    const hz = this.sr / this.N, p = (a, b) => { let s = 0; for (let k = Math.ceil(a / hz); k < b / hz; k++) s += this.re[k] ** 2 + this.im[k] ** 2; return s + 1e-9; };
+    const mid = (a, b) => { let s = 0, w = 0; for (let k = Math.ceil(a / hz); k < b / hz; k++) { const q = this.re[k] ** 2 + this.im[k] ** 2; s += q * k * hz; w += q; } return s / (w + 1e-9); };
+    const low = p(80, 900), body = p(900, 3000), air = p(3000, 11000), total = low + body + air;
+    if (air > .45 * total || (clear < .5 && air + body > .75 * total)) return p(4500, 11000) > 1.1 * p(1800, 4500) ? 's' : 'f';
+    if (clear < .5) return 't';
+    const base = p(80, 500), db = (a, b) => 10 * Math.log10(p(a, b) / base), b1 = db(500, 900), b2 = db(900, 1500), b4 = db(2100, 3200);
+    if (b4 > b2 + 12 && b4 > -36) return 'i';            // "ee": a gap in the middle, then a bright peak
+    if (b1 < -23 && b2 < -24 && b4 < -22) return 'm';    // lips closed: nearly everything sits at the bottom
+    const f1 = mid(200, 1000), f2 = mid(950, 3000);
+    return f2 > 1650 ? 'i' : f1 > 480 ? 'a' : 'o';
+  }
+
+  speak(e, t, L, f0, clear, voiced) {
+    const { dt, blocks } = this, c = this.sound(clear), hi = voiced ? this.place('voice', 12 * Math.log2(f0), 2) : null;
+    if (hi != null) e.hi = hi;
+    const f = { t, c, hi: e.hi == null ? .5 : e.hi, L };
+    if (e.dead) return;
+    if (!e.live || e.live.k === 'strike') {
+      (e.pre = e.pre || []).push(f); if (e.pre.length > 26) e.pre.shift();     // keep the consonant that opens the word
+      if (e.voiced < 3) {
+        // a clap or a key: a leap that has already died away, with no voice in it
+        if (e.sharp && !e.live && e.n > 4 && L < e.peak - 6) { this.cut({ t: e.t, c: 'x', hi: .5, L: e.peak }, 'strike', e); e.live.d = Math.max(.03, t - e.t); const n = {}; for (const q of e.pre) n[q.c] = (n[q.c] || 0) + 1; e.live.was = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; this.hit = e.live; e.pre = []; this.lastEnd = t; }
+        // a soft consonant trailing the voice
+        else if (!e.sharp && !e.live && e.n > 2 && t - this.lastVoice < .25 && L > this.topVoice - 30) { for (const q of e.pre) this.cutOr(e, q); e.pre = []; }
+        return;
+      }
+      const h = this.hit; this.hit = null;               // a burst right before a voice was its consonant, not a clap
+      if (h && t - (h.t + h.d) < .16) { h.k = 'voice'; h.c = h.was === 'm' || !h.was ? 't' : h.was; }
+      if (e.live && e.live.k === 'strike') e.live.k = 'voice';
+      const q = e.pre; e.pre = []; for (const x of q) this.cutOr(e, x);
+      return;
+    }
+    if (e.voiced < 3 && t - this.lastVoice > .3) { e.dead = true; return; }
+    this.cutOr(e, f);
+  }
+  cut(f, kind, e, joined) {
+    const gap = joined || this.lastEnd == null ? 0 : Math.max(0, f.t - this.lastEnd);
+    e.live = { t: f.t, d: 0, gap, c: f.c, pos: f.hi, w: 0, s: 0, sh: 0, k: kind, j: !!joined, n: 0, take: this.take };
+    e.cand = null; this.blocks.push(e.live); this.onChange();
+  }
+  cutOr(e, f) {                                          // go on with the same sound, or cut to the next one
+    const { dt } = this; let k = e.live;
+    if (!k) { this.cut(f, 'voice', e); k = e.live; }
+    else if (f.c !== k.c) {
+      if (e.cand === f.c) e.cn++; else { e.cand = f.c; e.cn = 1; e.ct = f.t; }
+      if (e.cn >= (f.c === 't' ? 2 : 3)) {
+        k.d = e.ct - k.t;
+        if (k.d < .025 && k.j) { k.c = f.c; }            // too brief to have been heard as a sound
+        else { this.cut({ ...f, t: e.ct }, 'voice', e, true); k = e.live; }
+        e.cand = null;
+      }
+    } else e.cand = null;
+    k.n++; k.p = e.peak; k.pos += (f.hi - k.pos) / k.n; k.d = Math.max(k.d, f.t + dt - k.t);
+    k.w = Math.max(k.w, Math.max(0, Math.min(1, (f.L - this.topVoice + 18) / 18))); this.lastEnd = k.t + k.d; this.onChange();
+  }
+
+  grow(e, t, L, f0, clear, voiced) {
+    if (this.profile === 'voice') return this.speak(e, t, L, f0, clear, voiced);
+    const { profile, dt } = this, voiceMode = profile === 'voice';
+    const speaking = e.voiced > 2, trailing = t - this.lastVoice < .2 && L > this.topVoice - 19;
+    // what earns a block: a voice or a note, a sharp strike, or, in music, any sustained foreground sound
+    const ok = voiceMode ? speaking || e.sharp || (trailing && e.n > 3) : e.n > 1;
+    if (!ok || e.dead) return;
+    // a sharp start that turns into steady noise is not music: let it strike once and stop there
+    if (voiceMode && !speaking && t - e.t > .16) { e.dead = true; return; }
+
+    let lo = 0, mid = 0, hi = 0, c = 0, cw = 0;
+    for (let b = 0; b < this.B; b++) {
+      const a = this.fg[b], g = Math.sqrt(a), f = this.fc[b];
+      if (f < 250) lo += a; else if (f < 2000) mid += a * 1.6; else hi += a * 4;
+      c += g * Math.log2(f); cw += g;
+    }
+    c = cw ? c / cw : 9;
+    let pos;
+    if (voiceMode && voiced) pos = .7 * this.place('voice', 12 * Math.log2(f0), 2.2) + .3 * this.place('bright', c, .3);
+    else if (voiceMode) pos = c > 10.6 ? .93 : c > 9.6 ? .72 : .1;
+    else { pos = this.place('bright', c, .4); if (clear > .7) pos = .5 * pos + .5 * this.place('note', 12 * Math.log2(f0), 4); }
+
+    const top = voiceMode ? Math.max(this.topVoice, L) : this.top, w = Math.max(0, Math.min(1, (e.peak - top + 18) / 18));
+    const bands = [[lo, .08], [mid, .5], [hi, .92]].sort((a, b) => b[0] - a[0]), sh = Math.sqrt(bands[1][0] / (bands[0][0] + 1e-12));
+    const kind = e.bass > 9 && !voiceMode && lo > .35 * (lo + mid + hi) ? 'beat' : e.sharp && !speaking && t - e.t < .12 ? 'strike' : voiceMode ? 'voice' : 'tone';
+
+    let k = e.live;
+    if (!k) {
+      const gap = this.lastEnd == null ? 0 : Math.max(0, e.t - this.lastEnd);
+      k = e.live = { t: e.t, d: 0, gap, pos, w, s: bands[1][1], sh, k: kind, j: false, n: 0, take: this.take };
+      this.blocks.push(k);
+    } else {
+      // a glide in pitch or a turn in timbre continues the sound in a new colour
+      e.pitches = Math.abs(pos - k.pos) > .2 ? e.pitches + 1 : 0;
+      if (k.n > 7 && (e.pitches > 4 || k.d > 1.5)) {
+        const nk = { t, d: 0, gap: 0, pos, w, s: bands[1][1], sh, k: voiceMode ? 'voice' : 'tone', j: true, n: 0, take: this.take };
+        this.blocks.push(nk); k = e.live = nk; e.pitches = 0;
+      }
+    }
+    if (k.n < 7) { k.pos += (pos - k.pos) / (k.n + 1); k.sh += (sh - k.sh) / (k.n + 1); if (!k.j) k.k = kind; }
+    k.n++; k.p = e.peak; k.w = Math.max(k.w, w); k.d = Math.max(k.d, t + dt - k.t); this.lastEnd = k.t + k.d;
+    this.onChange();
+  }
+
+  close(t) {
+    const e = this.ev; this.ev = null; this.off = 0;
+    if (e && e.live) {
+      const B = this.blocks, p = B[B.length - 2];
+      if (e.live.j && e.live.d < (this.profile === 'voice' ? .03 : .06) && p) { p.d += e.live.d; B.pop(); e.live = p; }   // no slivers left by a last wobble
+      e.live.d = Math.max(.02, Math.min(e.live.d, t - e.live.t)); this.lastEnd = e.live.t + e.live.d; this.onChange();
+    }
+  }
+  finish() { this.close(this.frame * this.dt); }
+}
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+
+/* ---------- PALETTE ----------
+   Sampled from the reference swatches. Zones run from low pitch to high; inside a zone, quiet to loud.
+   Rose marks a sharp strike. The page itself is white. */
+const ZONES = [
+  ['#84909E', '#4C2D3C', '#593525'],      // blue-grey, plum, chocolate
+  ['#D79D85', '#AB511D', '#8A3F1F'],      // peach, burnt orange, rust
+  ['#E1DBB9', '#C08730', '#6D6D2F'],      // sage, ochre, moss
+  ['#C6C6C6', '#938E3A', '#84909E'],      // grey, olive, blue-grey
+  ['#E1DBB9', '#D4C3A5', '#D79D85']       // sage, sand, peach
+];
+const STRIKE = '#954A5E';
+// Speech: every kind of sound has its own colour, [higher voice, lower voice].
+const SOUNDS = {
+  a: ['#AB511D', '#8A3F1F', 'open vowel, as in father'], i: ['#D79D85', '#C08730', 'bright vowel, as in see or day'], o: ['#4C2D3C', '#593525', 'round vowel, as in go or two'],
+  m: ['#938E3A', '#6D6D2F', 'hum, as in m, n or ng'], s: ['#E1DBB9', '#D4C3A5', 'sharp hiss, as in s or z'], f: ['#C6C6C6', '#84909E', 'soft hiss, as in f, sh or h'],
+  t: ['#561F25', '#561F25', 'burst, as in t, k or p'], x: [STRIKE, STRIKE, 'a clap, click or knock']
+};
+const zone = p => Math.max(0, Math.min(4, Math.floor(p * 5)));
+function colour(pos, w, before) {
+  const z = zone(pos), i = w < .5 ? 0 : w < .85 ? 1 : 2;
+  for (const c of [ZONES[z][i], ZONES[z][(i + 1) % 3], ZONES[z][(i + 2) % 3]]) if (c !== before) return c;   // neighbours always differ
+}
+
+/* ---------- COMPOSITION ----------
+   Slices touch to form words, words are set in ragged rows like typed text.
+   A short silence or a beat starts a new word; a long silence ends the phrase and returns the carriage. */
+const blocks = [], ROW = 34, LEAD = 13, SPACE = 9;
+const cv = $('cv'), g = cv.getContext('2d'), scroll = $('scroll');
+let PITCH = ROW + LEAD;                                 // grows only if a row's words need more height
+const at = (take, t) => take * 1e6 + t;                  // one timeline across every take
+let said = [], pending = [], lit = null, hot = -1;
+let W = 600, rects = [], rowStart = [], caret = { x: 0, row: 0 }, follow = true, queued = false;
+const width = d => 5 + 62 * (1 - Math.exp(-2.1 * d));    // longer sounds are wider
+
+// A block is shown once its sound is certain, and its colours are fixed at that moment. They never change afterwards.
+function ready(b) {
+  if (!engine || b.take !== engine.take || b.cols) return true;
+  const live = engine.ev && engine.ev.live === b;
+  if (b.c && b.k === 'strike') return engine.frame * engine.dt - b.t > .32;
+  return !live || (b.c ? b.d >= .035 : b.n >= 7);
+}
+function ink(b, last) {                                  // [share of the width, colour]
+  if (b.k === 'strike') return [[1, STRIKE]];
+  if (b.c) { const q = SOUNDS[b.c], p = b.pos > .5 ? 0 : 1; return [[1, q[p] === last ? q[1 - p] : q[p]]]; }
+  const c = colour(b.pos, b.w, last), k = Math.min(.45, .5 * b.sh); return b.sh > .42 ? [[1 - k, c], [k, colour(b.s, b.w, c)]] : [[1, c]];
+}
+const long = b => b.len !== undefined ? b.len : b.k === 'strike' ? 8 : b.c ? Math.max(5, width(b.d) * .8) : width(b.d);
+let laidFor = 0, total = 0;
+function layout() {
+  if (laidFor !== W) { laidFor = W; for (const b of blocks) b.row = undefined; PITCH = ROW + LEAD; }   // only a new window size re-wraps the rows
+  rects = []; rowStart = []; total = 0; let x = 0, row = 0, count = 0, gw = 0, last = '', prev = null; const wide = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]; if (!ready(b)) break;
+    const pause = prev && !b.j ? b.gap : 0, margin = W - 70;
+    const fresh = b.fresh !== undefined ? b.fresh : b.fresh = !!prev && (pause > .07 || (b.k === 'beat' && count > 2) || (!b.c && (count > 7 || gw > W - 90)));
+    if (b.row === undefined) b.row = prev && x && (prev.take !== b.take || (pause > .7 && x > W * .3) || (fresh && x + 40 > margin) || x > margin) ? row + 1 : row;
+    if (b.row > row) { row = b.row; x = 0; count = gw = 0; }
+    else if (fresh && x) { x += SPACE * (pause > .7 ? 4 : pause > .28 ? 2.4 : 1); count = gw = 0; }
+    if (!b.cols) b.cols = ink(b, last);
+    const n = long(b); if (rowStart[row] === undefined) rowStart[row] = at(b.take, b.t);
+    let q = 0; for (const [f, c] of b.cols) { rects.push([x + q, row, n * f, c, i, q, total + q]); q += n * f; count++; last = c; }
+    // Word spaces are cut out of the blocks where they stand, and a gap inside a word is closed, so nothing has to slide.
+    b.cutL = b.cutR = 0;
+    if (prev && prev.word && b.word && prev.row === row) {
+      const gap = x - prev.to - long(prev);
+      if (prev.word === b.word) { if (gap > 0 && gap < 24) prev.cutR = -gap; }
+      else if (gap < 7) { const want = 7 - gap, p = Math.max(0, long(prev) - prev.cutL - 4), q = Math.max(0, n - 4), k = Math.min(1, want / (p + q || 1)); prev.cutR = p * k; b.cutL = q * k; }
+    }
+    b.to = x; x += n; gw += n; total += n; wide[row] = x; prev = b;
+  }
+  for (const z of rects) { const k = wide[z[1]] > W ? W / wide[z[1]] : 1; if (k < 1) { z[0] *= k; z[2] *= k; z[5] *= k; } z[7] = k; }   // a full row tightens instead of spilling over
+  caret = { x, row };
+}
+function paint(ctx, y0, y1, live) {
+  const k = ctx.getTransform().a, snap = v => Math.round(v * k) / k;   // whole pixels, so every edge is crisp
+  for (const [x, row, w, c, i, off, len] of rects) {
+    const y = row * PITCH, b = blocks[i]; if (y > y1 || y + ROW < y0) continue;
+    const vis = live ? Math.min(w, shown - len) : w; if (vis <= 0) continue;
+    const n = b.cols.length, cl = off ? 0 : (live ? b.cl : b.cutL) || 0, cr = n > 1 ? 0 : (live ? b.cr : b.cutR) || 0, l = (live ? b.x + off : x) + cl, a = snap(l); ctx.fillStyle = c;
+    ctx.globalAlpha = live && fade > .01 && lit && !lit(b) ? 1 - .84 * fade : 1; ctx.fillRect(a, y, Math.max(0, snap(l - cl + vis - cr) - a), ROW);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- SMOOTH MOTION ----------
+   Colour flows on from left to right at an even pace. Nothing already on the page jumps or shakes. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let shown = 0, fade = 0, before = 0;
+function flow(now) {
+  const dt = Math.min(60, now - before || 16); before = now; const ease = ms => calm.matches ? 1 : 1 - Math.exp(-dt / ms); let moving = false;
+  shown = Math.min(shown, total); if (total - shown > .3) { shown += (total - shown) * ease(90); moving = true; } else shown = total;
+  let head = { x: 0, y: 0 }, done = null;
+  for (const z of rects) {
+    const b = blocks[z[4]], to = b.to * z[7];
+    if (b !== done) { done = b; if (b.x === undefined || b.xr !== W) { b.x = to; b.xr = W; } else if (Math.abs(b.x - to) > .3) { b.x += (to - b.x) * ease(160); moving = true; } else b.x = to;
+      for (const [now_, goal] of [['cl', 'cutL'], ['cr', 'cutR']]) { const v = b[now_] || 0, g = b[goal] || 0; if (Math.abs(g - v) > .2) { b[now_] = v + (g - v) * ease(120); moving = true; } else b[now_] = g; } }
+    if (shown > z[6]) head = { x: b.x + z[5] + Math.min(z[2], shown - z[6]), y: z[1] * PITCH };
+  }
+  const f = lit ? 1 : 0; if (Math.abs(f - fade) > .02) { fade += (f - fade) * ease(90); moving = true; } else fade = f;
+  return { ...head, moving };
+}
+
+/* ---------- WORDS BESIDE THEIR BLOCKS ----------
+   Every word carries the moment it was heard. It is set in the row whose blocks were typed at that moment,
+   so when the blocks return the carriage, so do the words. */
+const lines = [];
+function setWords() {
+  const all = [...said, ...pending], rows = []; let row = 0;
+  all.forEach((w, i) => { const k = at(w.take, w.t) + .05; while (row + 1 < rowStart.length && rowStart[row + 1] <= k) row++; (rows[row] = rows[row] || []).push(i); });
+  const box = $('text'), n = Math.max(rows.length, lines.length); let tall = 0;
+  for (let r = 0; r < n; r++) {
+    const ids = rows[r] || [], sig = ids.map(i => i + (i < said.length ? '' : '~') + all[i].text).join(' ');
+    if (!lines[r]) { lines[r] = { p: box.appendChild(document.createElement('p')), sig: '', h: 0 }; }
+    const l = lines[r];
+    if (l.sig !== sig) {
+      l.sig = sig; l.p.replaceChildren(...ids.flatMap(i => { const e = document.createElement('span'); e.textContent = all[i].text; e.dataset.i = i; if (i >= said.length) e.className = 'new'; return [e, ' ']; }));
+      l.h = ids.length ? l.p.offsetHeight : 0;
+    }
+    tall = Math.max(tall, l.h);
+  }
+  PITCH = Math.max(PITCH, tall + 6);
+  lines.forEach((l, r) => l.p.style.top = r * PITCH + 'px'); $('text').style.height = '100%';
+}
+/* point at a word to see its blocks, or at a block to see its word */
+function light(i, only) {
+  if (i === hot) return; hot = i; const all = [...said, ...pending], w = all[i], box = $('text'); box.classList.toggle('pick', !!w);
+  box.querySelectorAll('.hot').forEach(e => e.classList.remove('hot')); lit = null;
+  if (w) { const n = all[i + 1], a = at(w.take, w.t), end = n && n.take === w.take && n.t - w.t < 1.5 ? at(n.take, n.t) : a + .6; const stop = Math.max(end, a + .05); if (!only) lit = w.id ? b => b.word === w.id : b => at(b.take, b.t) < stop && at(b.take, b.t + b.d) > a; const e = box.querySelector(`[data-i="${i}"]`); if (e) e.classList.add('hot'); }
+  mark();
+}
+$('text').onpointerover = e => light(e.target.dataset.i === undefined ? -1 : +e.target.dataset.i);
+$('text').onpointerleave = cv.onpointerleave = () => { light(-1); hint(''); };
+let kept = null;
+function hint(t) { const s = $('status'); if (t) { if (kept === null) kept = s.textContent; s.textContent = t; } else if (kept !== null) { s.textContent = kept; kept = null; } }   // name the sound under the pointer
+cv.onpointermove = e => {
+  const q = cv.getBoundingClientRect(), x = e.clientX - q.left, y = e.clientY - $('roll').getBoundingClientRect().top, z = rects.find(z => x >= z[0] && x < z[0] + z[2] && y >= z[1] * PITCH && y < z[1] * PITCH + ROW);
+  if (!z) { hint(''); return light(-1); } const b = blocks[z[4]], k = at(b.take, b.t + b.d / 2), all = [...said, ...pending]; let i = -1; all.forEach((w, n) => { const a = at(w.take, w.t); if (w.id ? w.id === b.word : a <= k && k - a < 2) i = n; });
+  light(i, true); if (b.c) hint(SOUNDS[b.c][2]);
+};
+
+// The only draw loop: one frame is queued when something changes, never two.
+function mark() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
+function draw() {
+  queued = false;
+  const full = Math.max(120, $('roll').clientWidth); W = Math.min(full, 860); layout(); setWords(); const now = performance.now(), head = flow(now);
+  const cs = getComputedStyle(scroll), vh = Math.max(40, scroll.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)), dpr = window.devicePixelRatio || 1;
+  $('roll').style.height = Math.max(vh, (caret.row + 1) * PITCH) + 'px';
+  if (cv.width !== Math.round(full * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(full * dpr); cv.height = Math.round(vh * dpr); cv.style.height = vh + 'px'; }
+  let rolling = false;
+  if (follow) {                                          // the paper feeds up; it does not jump
+    const goal = Math.max(0, scroll.scrollHeight - scroll.clientHeight), d = goal - scroll.scrollTop;
+    if (d > 1 && !calm.matches && d < 400) { scroll.scrollTop += Math.max(1, d * .14); rolling = true; } else scroll.scrollTop = goal;
+  }
+  const top = Math.min(scroll.scrollTop, Math.max(0, $('roll').clientHeight - vh));
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, full, vh); g.translate(0, -top);
+  paint(g, top, top + vh, true);
+  if (source) { g.fillStyle = '#000'; g.fillRect(Math.min(head.x, full - 4), head.y, 4, ROW); }
+  if (head.moving || rolling) mark();
+  $('clear').disabled = !blocks.length && !said.length && !pending.length; $('save').disabled = !blocks.length;
+}
+let touched = 0; for (const n of ['wheel', 'touchmove', 'pointerdown', 'keydown']) scroll.addEventListener(n, () => touched = performance.now(), { passive: true });
+scroll.addEventListener('scroll', () => { if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40) follow = true; else if (performance.now() - touched < 600) follow = false; mark(); });
+const sizer = new ResizeObserver(mark); sizer.observe(scroll);
+
+/* ---------- AUDIO ----------
+   Exactly one source at a time: null, 'file' or 'mic'. Both reach the engine through the same tap. */
+let ac, tap, source = null, engine = null, stream = null, micNode = null, fileNode = null, take = 0, phrase = 0, feeding = false, gate = null, clean = null, ticket = 0, mode = 'music', fileURL = null;
+const audio = $('audio');
+const say = t => { kept = null; $('status').textContent = t; };
+
+async function graph() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const feed = x => { if (feeding && engine) { engine.push(x); if (gate) gate.gain.setTargetAtTime(engine.near ? 1 : 0, ac.currentTime, .02); } };
+    try {
+      const code = "registerProcessor('tap',class extends AudioWorkletProcessor{process(i){const c=i[0];if(c.length){const o=new Float32Array(c[0].length);for(const ch of c)for(let k=0;k<o.length;k++)o[k]+=ch[k]/c.length;this.port.postMessage(o,[o.buffer])}return true}})";
+      const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      await ac.audioWorklet.addModule(u); tap = new AudioWorkletNode(ac, 'tap'); tap.port.onmessage = e => feed(e.data);
+    } catch (e) {                                        // older browsers, or a page that blocks worklets
+      tap = ac.createScriptProcessor(1024, 1, 1); tap.onaudioprocess = e => feed(e.inputBuffer.getChannelData(0).slice());
+    }
+    const mute = ac.createGain(); mute.gain.value = 0; tap.connect(mute).connect(ac.destination);   // keeps the tap running without echo
+  }
+  if (ac.state !== 'running') await ac.resume();
+}
+function newEngine(profile) {
+  if (engine) engine.finish();
+  engine = new ChromaticEngine(ac.sampleRate, profile, blocks, mark); engine.take = ++take; phrase = 0;
+  if (blocks.length) engine.lastEnd = -.6;               // a visible breath between two takes
+}
+function release() {                                     // let go of whatever is feeding the engine
+  ticket++; feeding = false; if (engine) engine.finish(); engine = null; source = null;
+  stopWords();
+  gate = clean = null; if (micNode) { micNode.disconnect(); micNode = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  audio.pause(); controls(); mark();
+}
+
+/* microphone */
+async function startMic() {
+  release(); playedOut = false; const me = ticket; $('mic').disabled = true; say('Waiting for microphone permission');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw { name: 'Unsupported' };
+    // The browser's own clean-up stays off: it smears consonants and erases claps. The engine picks out the foreground itself.
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (me !== ticket) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s; await graph(); if (me !== ticket) return;
+    micNode = ac.createMediaStreamSource(s); micNode.connect(tap);
+    if (mode === 'voice') {                              // a gated copy for the recogniser: silent unless the main voice is speaking
+      const late = ac.createDelay(1); late.delayTime.value = .3; gate = ac.createGain(); gate.gain.value = 0;   // the delay keeps first syllables
+      const out = ac.createMediaStreamDestination(); micNode.connect(late).connect(gate).connect(out); clean = out.stream.getAudioTracks()[0];
+    }
+    newEngine(mode === 'voice' ? 'voice' : 'music'); source = 'mic'; feeding = true;
+    s.getAudioTracks()[0].onended = () => { if (stream === s) { release(); say('The microphone was disconnected.'); } };
+    say(mode === 'voice' ? 'Listening to the closest voice' : 'Listening to everything playing'); gated = true; startWords();
+  } catch (e) {
+    if (me !== ticket) return; release();
+    say(e.name === 'NotAllowedError' ? 'The microphone is blocked here. Open this file in Chrome and allow the microphone when it asks.'
+      : e.name === 'NotFoundError' ? 'No microphone was found.' : e.name === 'NotReadableError' ? 'Another app is using the microphone.'
+      : e.name === 'Unsupported' ? 'This view has no microphone access. Open the file in Chrome.' : 'The microphone could not start.');
+  } finally { if (me === ticket || !source) $('mic').disabled = false; controls(); mark(); }
+}
+$('mic').onclick = () => { if (source === 'mic') { release(); say(''); } else startMic(); };
+
+/* uploaded file */
+function load(f) {
+  if (!f) return; setMode('music'); release(); playedOut = false;
+  if (fileURL) URL.revokeObjectURL(fileURL);
+  fileURL = URL.createObjectURL(f); audio.src = fileURL; audio.load();
+  $('name').textContent = f.name; $('name').title = f.name; $('fileCtl').hidden = false; $('clock').textContent = ''; $('play').disabled = false; song = f; $('lyricRow').hidden = false;
+  $('title').value = ''; const id = ++job; setLyrics([]); note('Reading the song name');
+  readTags(f).catch(() => ({})).then(t => { if (id !== job) return; $('title').value = t.title ? tidy(t.title) + (t.artist ? ' - ' + t.artist : '') : tidy(f.name); lookUp(); });
+}
+$('file').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
+async function playFile() {
+  if (source === 'mic') release();
+  const me = ticket;
+  try {
+    await graph(); if (me !== ticket) return;
+    if (!fileNode) { fileNode = ac.createMediaElementSource(audio); fileNode.connect(ac.destination); fileNode.connect(tap); }
+    if (source !== 'file') { newEngine('file'); source = 'file'; playedOut = false; lyr.i = 0; }
+    await audio.play();
+  } catch (e) { if (me === ticket && e.name !== 'AbortError') { release(); say('This file could not be played.'); } }
+}
+$('play').onclick = () => audio.paused ? playFile() : audio.pause();
+$('stop').onclick = () => { sing(); release(); audio.currentTime = 0; };
+// Samples are fed only while the file is really sounding, so pausing never types a gap.
+audio.onplaying = () => { if (source === 'file') feeding = true; controls(); };
+audio.onpause = audio.onwaiting = () => { feeding = false; controls(); };
+audio.onended = () => { release(); playedOut = true; sing(); audio.currentTime = 0; };
+audio.onerror = () => { if (!audio.getAttribute('src')) return; release(); $('play').disabled = true; job++; say('This browser cannot read that file. MP3, WAV and M4A are the safest.'); };
+const mmss = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '';
+audio.ontimeupdate = audio.onloadedmetadata = () => $('clock').textContent = mmss(audio.currentTime) + ' / ' + mmss(audio.duration);
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); load(e.dataTransfer.files[0]); });
+
+/* ---------- WORDS ----------
+   The browser's speech recognition listens beside the engine. It never drives the blocks. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, retry = 0, wait = 0, gated = true;
+const spoken = since => engine ? engine.heard.reduce((n, t) => n + (t > since), 0) * engine.dt : 0;   // seconds of main voice since a moment
+function spread(text, from, to) {
+  // share the phrase out over its own blocks: a longer word takes a longer stretch of sound
+  const w = text.trim().split(/\s+/).filter(Boolean); if (!w.length || !engine) return [];
+  const bs = blocks.filter(b => b.take === engine.take && b.t + b.d > from && b.t < to), sound = bs.reduce((a, b) => a + b.d, 0), chars = w.reduce((a, x) => a + x.length + 1, 0); let c = 0;
+  return w.map(x => {
+    let s = c / chars * sound, t = from + (to - from) * c / chars; c += x.length + 1;
+    for (const b of bs) { if (s <= b.d + 1e-6) { t = b.t + s; break; } s -= b.d; }
+    return { text: x, t, take: engine.take };
+  });
+}
+// Which sounds should a written word contain? Only used to find where each word begins and ends in what was heard.
+const letters = w => { const n = {}; for (const m of w.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').replace(/e$/, '').matchAll(/ch|sh|th|ph|wh|ee|ea|oo|ou|ow|ng|./g)) {
+  const c = { ch: 'f', sh: 'f', th: 'f', ph: 'f', wh: 'o', ee: 'i', ea: 'i', oo: 'o', ou: 'o', ow: 'o', ng: 'm' }[m[0]] || (/[a]/.test(m[0]) ? 'a' : /[eiy]/.test(m[0]) ? 'i' : /[ouwlr]/.test(m[0]) ? 'o' : /[mn]/.test(m[0]) ? 'm' : /[szxc]/.test(m[0]) ? 's' : /[fhvj]/.test(m[0]) ? 'f' : 't'); n[c] = (n[c] || 0) + 1; } return n; };
+const LONG = { a: 1.3, i: 1.2, o: 1.1, m: .8, s: 1.1, f: .9, t: .6 }; let wordId = 0;
+function match(text, from, to) {                         // give every word its own run of blocks, in order, none left out
+  const w = text.trim().split(/\s+/).filter(Boolean), mine = b => b.take === engine.take && b.k !== 'strike' && b.c && b.t + b.d > from && b.t < to;
+  let bs = blocks.filter(mine); if (!w.length || !bs.length) return spread(text, from, to);
+  while (bs.length < w.length) {                         // fewer sounds than words: halve the longest
+    const b = bs.reduce((a, x) => x.d > a.d ? x : a), k = { ...b, t: b.t + b.d / 2, d: b.d / 2, gap: 0, j: true, n: 99 };
+    k.len = b.len = long(b) / 2; k.fresh = false; k.xr = undefined; k.x = undefined; b.d /= 2; blocks.splice(blocks.indexOf(b) + 1, 0, k); if (engine.ev && engine.ev.live === b) engine.ev.live = k; bs = blocks.filter(mine);
+  }
+  const N = bs.length, M = w.length, sum = [0]; bs.forEach(b => sum.push(sum[sum.length - 1] + b.d));
+  const need = w.map(letters), size = need.map((n, i) => Object.entries(n).reduce((a, [c, k]) => a + LONG[c] * k, 0) || w[i].length), all = size.reduce((a, b) => a + b, 0), INF = 1e9;
+  const cost = Array.from({ length: M + 1 }, () => new Float64Array(N + 1).fill(INF)), from_ = Array.from({ length: M + 1 }, () => new Int32Array(N + 1)); cost[0][0] = 0;
+  for (let m = 1; m <= M; m++) {
+    const want = size[m - 1] / all * sum[N], n = need[m - 1], tot = Object.values(n).reduce((a, b) => a + b, 0) || 1;
+    for (let i = m - 1; i < N; i++) {
+      if (cost[m - 1][i] >= INF) continue; const got = {}; const silence = i ? Math.min(.25, bs[i].j ? 0 : bs[i].gap) : 0;
+      for (let j = i + 1; j <= N - (M - m) && j - i < 28; j++) {
+        const c = bs[j - 1].c; got[c] = (got[c] || 0) + 1; let miss = 0; for (const q in SOUNDS) miss += Math.abs((n[q] || 0) / tot - (got[q] || 0) / (j - i));
+        const v = cost[m - 1][i] + Math.abs(Math.log((sum[j] - sum[i] + .02) / (want + .02))) * 1.1 + miss * .55 - silence * 5; if (v < cost[m][j]) { cost[m][j] = v; from_[m][j] = i; }
+      }
+    }
+  }
+  if (cost[M][N] >= INF) return spread(text, from, to);
+  const out = []; for (let m = M, j = N; m > 0; m--) { const i = from_[m][j], id = ++wordId; for (let k = i; k < j; k++) bs[k].word = id; out.unshift({ text: w[m - 1], t: bs[i].t, take: engine.take, id }); j = i; }
+  return out;
+}
+function type(final, interim) {
+  if (!engine) return; const now = engine.frame * engine.dt;
+  if (final.trim()) {
+    // the phrase ended at the last real silence; anything newer belongs to the next one
+    let end = now; const bs = blocks.filter(b => b.take === engine.take && b.t > phrase); for (const b of bs) if (b.gap > .3 && b.t > now - 1.6 && b !== bs[0]) { end = b.t - .01; break; }
+    const now_ = mode === 'voice' ? match(final, phrase, end) : spread(final, phrase, end);
+    said.push(...now_); pending = []; phrase = end;      // words already typed are corrected in place
+  }
+  const was = pending; pending = interim.trim() ? spread(interim, phrase, now) : []; pending.forEach((w, i) => { if (was[i]) w.t = was[i].t; });          // a word keeps its place while the phrase is still being heard
+     mark();
+}
+function startWords() {
+  if (!SR) { say('Listening. This browser has no speech recognition, so no words will appear; Chrome does.'); return; }
+  const r = rec = new SR(); r.continuous = true; r.interimResults = true; r.lang = $('lang').value;
+  let from = performance.now(), born = from, any = false;
+  r.onresult = e => {
+    if (r !== rec) return; let f = '', p = ''; retry = 0;
+    for (let i = e.resultIndex; i < e.results.length; i++) e.results[i].isFinal ? f += e.results[i][0].transcript + ' ' : p += e.results[i][0].transcript;
+    any = true;
+    // words that arrive while the main voice was silent belong to someone else in the room
+    if (mode === 'voice' && spoken(from - 1200) < .15) { if (f) from = performance.now(); pending = []; mark(); return; }
+    if (f) from = performance.now(); type(f, p);
+  };
+  // if this browser accepts the clean track but hears nothing in it, go back to the plain microphone
+  r.check = setInterval(() => { if (r !== rec) clearInterval(r.check); else if (gated && clean && !any && spoken(born) > 5) { gated = false; clearInterval(r.check); stopWords(); startWords(); } }, 1000);
+  r.onerror = e => {
+    if (r !== rec || e.error === 'no-speech' || e.error === 'aborted') return;
+    if (e.error === 'network') { say('Listening. Transcription needs an internet connection.'); retry++; return; }
+    if (e.error === 'audio-capture' && gated && clean) { gated = false; return; }
+    rec = null; say(e.error === 'language-not-supported' ? 'Listening. This browser cannot transcribe that language.' : 'Listening. Speech recognition is blocked here, so only the blocks will appear.');
+  };
+  r.onend = () => {                                      // browsers end a session after a silence; carry on while the mic is live
+    if (r !== rec) return; keep(); clearTimeout(wait);
+    wait = setTimeout(() => { if (r === rec && source === 'mic') startWords(); }, Math.min(8000, 150 * 2 ** retry));
+  };
+  try { if (gated && clean) try { r.start(clean); } catch (e) { gated = false; r.start(); } else r.start(); } catch (e) { rec = null; }
+}
+function keep() { if (pending.length) { said.push(...pending); pending = []; if (engine) phrase = engine.frame * engine.dt; mark(); } }
+function stopWords() { clearTimeout(wait); const r = rec; rec = null; retry = 0; keep(); if (r) try { r.abort(); } catch (e) {} }
+$('lang').onchange = () => { try { localStorage.ctLang = $('lang').value; } catch (e) {} if (source === 'mic') { stopWords(); startWords(); } else if (how === 'heard') hearLyrics(); };
+
+/* ---------- LYRICS FOR A FILE ----------
+   1. Look the song up in LRCLIB, an open database of time-synced lyrics. Only its name is sent.
+   2. If it is not there, or the recording is your own, a speech model (Whisper) listens to it in this browser.
+   Either way the words are typed in step with playback, and the audio never leaves the computer. */
+const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+const workerCode = `
+let asr;
+onmessage = async ({ data: { id, pcm, lang, gpu } }) => {
+  const send = m => postMessage({ id, ...m });
+  try {
+    const { pipeline, env } = await import('${LIB}'); env.allowLocalModels = false;
+    const load = (model, opts) => { const files = {}; return pipeline('automatic-speech-recognition', model, { ...opts, progress_callback: p => {
+      if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; const v = Object.values(files); send({ load: v.reduce((a, c) => a + c[0], 0) / 1e6, of: v.reduce((a, c) => a + c[1], 0) / 1e6 }); }
+    } }); };
+    if (gpu) try { asr = await load('onnx-community/whisper-large-v3-turbo', { device: 'webgpu', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' } }); } catch (e) { console.warn(e); }
+    if (!asr) asr = await load('onnx-community/whisper-small', { device: 'wasm', dtype: 'q8' });
+    const sr = 16000, total = pcm.length / sr; let at = 0, same = '', times = 0;
+    while (at < total - .3) {
+      const part = pcm.subarray(Math.floor(at * sr), Math.floor((at + 30) * sr)), end = Math.min(total, at + 30);
+      let next = end, e = 0; for (const v of part) e += v * v;
+      const segs = [];
+      if (Math.sqrt(e / part.length) > .002) {
+        const out = await asr(part, { language: lang, task: 'transcribe', return_timestamps: true });
+        const ch = out.chunks || [];
+        // the last phrase of a window may be cut in half: hear it again from its own start
+        if (end < total && ch.length > 1) { const s = ch[ch.length - 1].timestamp[0]; if (s > 8) { next = at + s; ch.pop(); } }
+        for (const c of ch) {
+          const text = c.text.replace(/\\[[^\\]]*\\]|\\([^)]*\\)|[♪♫*]/g, '').trim(); if (!text) continue;
+          times = text === same ? times + 1 : 0; same = text; if (times > 3) continue;      // a stuck model repeats itself
+          const a = at + (c.timestamp[0] || 0), b = c.timestamp[1] == null ? end : at + c.timestamp[1];
+          segs.push({ a, b: Math.max(b, a + .2), text });
+        }
+      }
+      at = next; send({ segs, done: at / total });
+    }
+    send({ end: true });
+  } catch (err) { send({ error: String(err && err.message || err) }); }
+};`;
+let worker = null, job = 0, song = null, lyr = { words: [], i: 0 }, playedOut = false, shift = 0, finds = [], pick = 0, how = '', gpu = false;
+const note = t => $('lyricNote').textContent = t, API = 'https://lrclib.net/api/';
+(async () => { try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) {} $('hear').textContent = `Listen for lyrics instead (${gpu ? 760 : 250} MB download)`; })();
+const stopWorker = () => { if (worker) { worker.terminate(); worker = null; } };
+
+/* what is this song called? tags inside the file first, then the file name */
+async function readTags(f) {
+  const out = {}, b = new Uint8Array(await f.slice(0, 1 << 20).arrayBuffer()), v = new DataView(b.buffer), str = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
+  if (b.length < 20) return out;
+  if (str(0, 3) === 'ID3') {
+    const ver = b[3], safe = o => b[o] << 21 | b[o + 1] << 14 | b[o + 2] << 7 | b[o + 3], end = Math.min(b.length, 10 + safe(6)), old = ver === 2;
+    for (let o = 10; o + 10 < end;) {
+      const id = str(o, old ? 3 : 4); if (!/^[A-Z0-9]+$/.test(id)) break;
+      const n = old ? b[o + 3] << 16 | b[o + 4] << 8 | b[o + 5] : ver === 4 ? safe(o + 4) : v.getUint32(o + 4); o += old ? 6 : 10;
+      const key = { TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist' }[id];
+      if (key && n > 1 && o + n <= b.length) out[key] = new TextDecoder(['windows-1252', 'utf-16', 'utf-16be', 'utf-8'][b[o]] || 'utf-8').decode(b.subarray(o + 1, o + n)).split('\0')[0].trim();
+      o += n;
+    }
+  } else if (str(4, 4) === 'ftyp') {                     // m4a keeps its tags at either end
+    for (const c of [b, new Uint8Array(await f.slice(Math.max(0, f.size - (1 << 21))).arrayBuffer())]) for (const [k, key] of [['nam', 'title'], ['ART', 'artist']]) {
+      for (let i = 4; i < c.length - 24 && !out[key]; i++) if (c[i] === 0xA9 && c[i + 1] === k.charCodeAt(0) && c[i + 2] === k.charCodeAt(1) && c[i + 3] === k.charCodeAt(2) && c[i + 8] === 100 && c[i + 9] === 97) {
+        const n = new DataView(c.buffer).getUint32(i + 4); if (n > 16 && n < 1000) out[key] = new TextDecoder().decode(c.subarray(i + 20, i + 4 + n)).trim();
+      }
+    }
+  } else if (str(0, 4) === 'fLaC' || str(0, 4) === 'OggS') {
+    const t = new TextDecoder().decode(b.subarray(0, 1 << 16)); for (const k of ['title', 'artist']) { const m = t.match(new RegExp('[\\x00-\\x1f]' + k + '=([^\\x00-\\x1f\\ufffd]+)', 'i')); if (m) out[k] = m[1].trim(); }
+  }
+  return out;
+}
+const tidy = n => n.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_/g, ' ').replace(/[\[(][^\])]*(official|video|audio|lyric|remaster|hd|hq|4k|kbps|mp3|visuali[sz]er|download|\.com)[^\])]*[\])]/gi, ' ')
+  .replace(/\b(official\s+)?(music\s+)?(lyrics?\s+)?(video|audio)\b|\b\d{2,3}\s?kbps\b|\bfull song\b|\b(www\.)?[\w-]+\.(com|net|org|in|info)\b/gi, ' ').replace(/^\s*\d{1,3}\s*[-.)]\s+/, '').replace(/\(\d+\)\s*$/, '').replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '');
+const words = t => (t || '').normalize('NFKD').replace(/\p{M}/gu, m => /[\u0300-\u036f]/.test(m) ? '' : m).toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}\p{M}]+/u).filter(w => w && !/^(the|a|ft|feat|featuring|and|from)$/.test(w));
+const share = (a, b) => { const B = new Set(b); return a.length ? a.filter(x => B.has(x)).length / a.length : 0; };
+function score(x, asked, len) {                          // same words, same length, and timed lines
+  const t = words(x.trackName), all = [...t, ...words(x.artistName)], fit = Math.min(1, share(asked, all) * .6 + share(t, asked) * .4), off = Math.abs(x.duration - len);
+  if (fit < .5) return -1;
+  return fit * 4 + (len ? off <= 2 ? 3 : off <= 5 ? 2 : off <= 15 ? .8 : 0 : 0) + (x.syncedLyrics ? 2 : 0);
+}
+const length = () => new Promise(res => { if (isFinite(audio.duration) && audio.duration) return res(audio.duration); audio.addEventListener('loadedmetadata', () => res(isFinite(audio.duration) ? audio.duration : 0), { once: true }); setTimeout(() => res(0), 4000); });
+
+async function lookUp() {
+  const id = ++job, q = $('title').value.trim(); stopWorker(); setLyrics([]); finds = []; how = ''; shift = 0;
+  $('next').hidden = $('hear').hidden = $('nudge').hidden = true;
+  if (!q) { note('Type the song and artist to find its lyrics.'); $('hear').hidden = false; return; }
+  note('Looking for the lyrics');
+  try {
+    const len = await length(), part = q.split(/\s+[-–—]\s+/), ask = async p => { const a = await fetch(API + 'search?' + new URLSearchParams(p), { signal: AbortSignal.timeout(15000) }); if (!a.ok) throw Error(a.status); return a.json(); };
+    const tries = [{ q: q.replace(/\s+[-–—]\s+/g, ' ') }];
+    if (part.length > 1) tries.push({ track_name: part[0], artist_name: part[1] }, { track_name: part[1], artist_name: part[0] });
+    const got = await Promise.allSettled(tries.map(ask)); if (id !== job) return;
+    if (got.every(g => g.status === 'rejected')) throw Error('offline');
+    const seen = new Set(), asked = words(q);
+    finds = got.flatMap(g => g.value || []).filter(x => (x.syncedLyrics || x.plainLyrics || x.instrumental) && !seen.has(x.id) && seen.add(x.id))
+      .map(x => ({ x, n: score(x, asked, len) })).filter(f => f.n > 0).sort((a, b) => b.n - a.n).map(f => f.x);
+    pick = 0; if (finds.length) use(len); else { note('No published lyrics found. Check the name, or listen.'); $('hear').hidden = false; }
+  } catch (e) { if (id === job) { note('The lyrics database could not be reached. Try again, or listen.'); $('hear').hidden = false; } }
+}
+function use(len) {
+  const x = finds[pick], rows = []; how = 'found'; shift = 0; let rough = false;
+  if (x.syncedLyrics) for (const l of x.syncedLyrics.split('\n')) {
+    const at = [...l.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)], text = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim();
+    for (const m of at) rows.push({ a: +m[1] * 60 + parseFloat(m[2].replace(':', '.')), text });
+  } else if (x.plainLyrics) {                            // no timings published: spread the lines over the song
+    rough = true; const p = x.plainLyrics.split('\n').map(t => t.trim()).filter(Boolean), d = len || x.duration || 200; p.forEach((text, i) => rows.push({ a: d * (.07 + .86 * i / p.length), text }));
+  }
+  rows.sort((a, b) => a.a - b.a);
+  setLyrics(rows.flatMap((l, i) => l.text ? timed(l.text, l.a, Math.min(rows[i + 1] ? rows[i + 1].a : 1e9, l.a + .42 * l.text.split(/\s+/).length)) : []));
+  const off = len && Math.abs(x.duration - len) > 3;
+  note(`${x.trackName}, ${x.artistName}` + (!rows.length ? '. Listed as instrumental.' : rough ? '. Timing is approximate.' : off ? '. Your file is a different length, so the timing may be off.' : ''));
+  $('next').hidden = finds.length < 2; $('hear').hidden = false; $('nudge').hidden = !(rough || off);
+}
+const timed = (text, a, b) => { const w = text.split(/\s+/); return w.map((t, k) => ({ t: a + (b - a) * k / w.length, text: t, first: !k })); };
+function setLyrics(list) {                               // swap the lyrics of the current song, keeping everything else
+  if (source === 'file' || playedOut) said = said.filter(w => !(w.song && w.take === take)); lyr = { words: list, i: 0 }; sing(); mark();
+}
+function nudge(d) { shift += d; const l = lyr.words; setLyrics(l); note(`Lyrics moved ${Math.abs(shift).toFixed(1)} s ${shift < 0 ? 'later' : 'earlier'}`); }
+$('look').onclick = lookUp; $('title').onkeydown = e => { if (e.key === 'Enter') lookUp(); };
+$('next').onclick = async () => { pick = (pick + 1) % finds.length; use(await length()); };
+$('hear').onclick = () => hearLyrics(); $('early').onclick = () => nudge(.5); $('late').onclick = () => nudge(-.5);
+
+
+async function hearLyrics() {
+  const id = ++job; stopWorker(); setLyrics([]); if (!song) return; how = 'heard'; shift = 0; $('next').hidden = $('hear').hidden = $('nudge').hidden = true;
+  try {
+    note('Preparing to listen');
+    const oc = new OfflineAudioContext(1, 16000, 16000), buf = await oc.decodeAudioData(await song.arrayBuffer());   // decodes and resamples to 16 kHz
+    if (id !== job) return;
+    const pcm = new Float32Array(buf.length); for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) pcm[i] += d[i] / buf.numberOfChannels; }
+    const code = $('lang').value.split('-')[0];
+    worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })));       // a classic worker: Chrome blocks module workers in local files
+    worker.onerror = () => { if (id === job) note('The listening model could not start.'); };
+    worker.onmessage = ({ data: m }) => {
+      if (m.id !== job) return;
+      if (m.load) note(`Downloading the listening model, ${Math.round(m.load)} of ${Math.round(m.of)} MB`);
+      if (m.segs) {
+        for (const s of m.segs) lyr.words.push(...timed(s.text, s.a, s.b));
+        note(`Listening to the song, ${Math.round(m.done * 100)}%`); sing();
+      }
+      if (m.end) { note(lyr.words.length ? 'Lyrics recognised by listening. Some words may be wrong.' : 'No lyrics were recognised in this file.'); sing(); worker.terminate(); worker = null; }
+      if (m.error) { console.error(m.error); note(/fetch|network|import|load/i.test(m.error) ? 'Lyrics could not load. Check the internet connection.' : 'The lyrics could not be recognised.'); worker.terminate(); worker = null; }
+    };
+    worker.postMessage({ id, pcm, lang: code, gpu }, [pcm.buffer]);
+  } catch (e) { if (id === job) note('The lyrics could not be read from this file.'); }
+}
+function sing() {                                        // type every word whose moment has come
+  if (source !== 'file' && !playedOut) return;
+  const now = playedOut ? Infinity : audio.currentTime + shift, n = lyr.i;
+  while (lyr.i < lyr.words.length && lyr.words[lyr.i].t <= now) { const w = lyr.words[lyr.i++]; said.push({ text: w.text, t: Math.max(0, w.t - shift), take, song: true }); }
+  if (lyr.i > n) mark();
+}
+setInterval(sing, 80);
+
+/* ---------- COLOUR GUIDE ----------
+   Built from the same tables the blocks use, so it can never disagree with them. */
+const KEY = {
+  voice: [['a', 'Open vowel', 'a, as in father, hot'], ['i', 'Bright vowel', 'e, i, y, as in see, day'], ['o', 'Round vowel', 'o, u, w, l, r, as in go, two'], ['m', 'Hum', 'm, n, ng, as in moon'],
+    ['s', 'Sharp hiss', 's, z, x, soft c, as in see'], ['f', 'Soft hiss', 'f, v, h, j, sh, ch, th, as in fish'], ['t', 'Short burst', 't, k, p, b, d, g, hard c, as in cat'], ['x', 'Not speech', 'a clap, click or knock']],
+  music: ['Lowest sounds', 'Low sounds', 'Middle sounds', 'High sounds', 'Highest sounds']
+};
+function drawKey() {
+  const row = (cols, name, text) => `<div><span class="sw">${[...new Set(cols)].map(c => `<i style="background:${c}"></i>`).join('')}</span><span><b>${name}</b><span>${text}</span></span></div>`;
+  $('key').innerHTML = mode === 'voice'
+    ? KEY.voice.map(([k, name, text]) => row(SOUNDS[k].slice(0, 2), name, text)).join('') + '<p>Left shade: higher voice. Right shade: lower voice. Shades swap when a sound repeats. Wider blocks are longer sounds.</p>'
+    : KEY.music.map((name, i) => row(ZONES[i], name, 'quiet to loud')).join('') + row([STRIKE], 'Sharp hit', 'a clap or snare') + '<p>Colour follows how low or high the sound is. Wider blocks are longer sounds.</p>';
+}
+$('keyBtn').onclick = () => { const open = $('key').hidden; if (open) drawKey(); $('key').hidden = !open; $('keyBtn').setAttribute('aria-expanded', open); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('key').hidden) { $('keyBtn').click(); $('keyBtn').focus(); } });
+
+/* ---------- CONTROLS ---------- */
+function controls() {
+  const on = source === 'mic'; $('mic').textContent = on ? 'Stop listening' : 'Start listening'; $('mic').classList.toggle('on', on);
+  $('play').textContent = source === 'file' && !audio.paused ? 'Pause' : 'Play'; $('stop').disabled = source !== 'file';
+}
+function setMode(m) {
+  if (m === mode) return; release(); say(''); mode = m; playedOut = false;
+  $('mMusic').setAttribute('aria-pressed', m === 'music'); $('mVoice').setAttribute('aria-pressed', m === 'voice'); $('fileSet').hidden = m !== 'music'; $('lyricRow').hidden = m !== 'music' || !song; drawKey();
+}
+$('mMusic').onclick = () => setMode('music'); $('mVoice').onclick = () => setMode('voice');
+$('clear').onclick = () => {
+  blocks.length = 0; shown = total = 0; PITCH = ROW + LEAD; if (playedOut) { playedOut = false; lyr.i = lyr.words.length; }
+  said = []; pending = []; lit = null; hot = -1; $('text').className = ''; if (engine) phrase = engine.frame * engine.dt; follow = true;
+  if (engine) { engine.ev = null; engine.lastEnd = null; }
+  if (rec) { stopWords(); startWords(); }                // forget words already in flight
+  mark();
+};
+$('save').onclick = () => {                              // redraws the whole composition, including rows scrolled out of view
+  layout(); const m = 48, w = W + m * 2, h = (caret.row + 1) * PITCH - LEAD + m * 2;
+  const k = Math.min(Math.max(2, 2400 / w), 16000 / h, Math.sqrt(1.2e8 / (w * h))), c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.setTransform(k, 0, 0, k, m * k, m * k); paint(x, -1, 1e9);
+  c.toBlob(b => {
+    if (!b) { say('The image could not be made.'); return; }
+    const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
+    a.download = `colorkey-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+    a.href = URL.createObjectURL(b); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  }, 'image/png');
+};
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let l0 = /Kolkata|Calcutta/.test(tz) && /^en/.test(navigator.language) ? 'en-IN' : [...$('lang').options].some(o => o.value === navigator.language) ? navigator.language : 'en-IN';
+try { l0 = localStorage.ctLang || l0; } catch (e) {}
+$('lang').value = l0; controls(); mark();
+}
+</script>
+</body>
+</html>
